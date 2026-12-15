@@ -26,7 +26,13 @@ def print_transfer_table(idss_ma: float, vp_v: float, sample_vgs: list[float]) -
     print()
 
 
-def plot_transfer_curve(points: list[dict[str, float | str]], output_path: Path, idss_ma: float, vp_v: float) -> None:
+def plot_transfer_curve(
+    points: list[dict[str, float | str]],
+    output_path: Path,
+    idss_ma: float,
+    vp_v: float,
+    q_point: tuple[float, float] | None = None,
+) -> None:
     vgs = [float(p["VGS_V"]) for p in points]
     ids = [float(p["ID_mA"]) for p in points]
 
@@ -34,6 +40,21 @@ def plot_transfer_curve(points: list[dict[str, float | str]], output_path: Path,
     plt.plot(vgs, ids, marker="o", linewidth=1.8, markersize=3.5, label="Shockley model")
     plt.axhline(0, color="gray", linewidth=0.8)
     plt.axvline(0, color="gray", linewidth=0.8)
+
+    if q_point is not None:
+        q_vgs, q_id = q_point
+        plt.plot(q_vgs, q_id, marker="o", color="#a65a2c", markersize=9, zorder=5, label="Q point (J4)")
+        plt.axvline(q_vgs, color="#a65a2c", linestyle="--", linewidth=1.2, alpha=0.7)
+        plt.axhline(q_id, color="#a65a2c", linestyle="--", linewidth=1.2, alpha=0.7)
+        plt.annotate(
+            f"Q ({q_vgs:.1f} V, {q_id:.1f} mA)",
+            xy=(q_vgs, q_id),
+            xytext=(q_vgs + 0.45, q_id + 1.0),
+            arrowprops=dict(arrowstyle="->", color="#a65a2c"),
+            color="#815025",
+            fontsize=10,
+        )
+
     plt.title(f"N-channel JFET Transfer Curve (IDSS={idss_ma} mA, VP={vp_v} V)")
     plt.xlabel("VGS (V)")
     plt.ylabel("ID (mA)")
@@ -82,7 +103,14 @@ def main() -> None:
 
     points = generate_transfer_curve(idss_ma, vp_v, vgs_start_v=vp_v, vgs_stop_v=0.0, step_v=0.1)
     out = Path(__file__).resolve().parents[1] / "outputs" / "transfer_curve.png"
-    plot_transfer_curve(points, out, idss_ma, vp_v)
+
+    # Mark only the physically valid J4 Q-point on the transfer curve.
+    q4 = solve_self_bias(vdd_v=15.0, rd_kohm=2.0, rs_kohm=1.0, idss_ma=8.0, vp_v=-4.0)
+    q_point = None
+    if q4.status == "VALID" and q4.vgsq_v is not None and q4.idq_ma is not None:
+        q_point = (q4.vgsq_v, q4.idq_ma)
+
+    plot_transfer_curve(points, out, idss_ma, vp_v, q_point=q_point)
     print(f"Saved transfer curve plot: {out}")
     print()
 
