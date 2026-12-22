@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lab 06 — FET Bias & Q-Point Analyzer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap hero-inner">
+      <p class="eyebrow">ENG29 2121 · Lab 06 · Computer Programming for Electrical Engineers</p>
+      <h1>FET Bias &amp; Q-Point Analyzer</h1>
+      <p class="lede">Web UI สำหรับวิเคราะห์ DC Bias ของ <strong>JFET / d-MOSFET / e-MOSFET</strong> ครอบคลุม EE01–EE09 แสดงสมการ จุด Q กราฟ Transfer–Bias และ DC Load Line จากค่าที่ผู้ใช้ป้อนจริง</p>
+      <p class="meta">ต่อยอดจาก Lab 05 (JFET Self-Bias) · คำนวณแบบ client-side · เปิดไฟล์นี้ได้ทันที</p>
+    </div>
+  </header>
+
+  <main class="wrap layout">
+    <section class="panel controls">
+      <div class="panel-head">
+        <p class="kicker">01 / INPUT</p>
+        <h2>เลือกอุปกรณ์และวงจรไบอัส</h2>
+      </div>
+
+      <div class="grid2">
+        <label class="field">
+          <span>ชนิด FET (Device)</span>
+          <select id="deviceType">
+            <option value="jfet">JFET (N-channel)</option>
+            <option value="dmos">d-MOSFET (N-channel, depletion)</option>
+            <option value="emos">e-MOSFET (N-channel, enhancement)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>รูปแบบไบอัส (Bias Method)</span>
+          <select id="biasMethod"></select>
+        </label>
+      </div>
+
+      <div class="notice info" id="caseBadge">
+        <strong id="caseId">EE02</strong>
+        <span id="caseDesc">JFET Self-Bias</span>
+      </div>
+
+      <div class="subhead">
+        <h3>พารามิเตอร์วงจรและอุปกรณ์</h3>
+        <p class="muted">หน่วย: V, kΩ, mA (K ของ e-MOSFET เป็น mA/V²) · เปลี่ยนค่าแล้วผลคำนวณ/กราฟอัปเดตตาม input ปัจจุบัน</p>
+      </div>
+
+      <div class="param-grid" id="paramGrid">
+        <!-- injected by JS -->
+      </div>
+
+      <div class="actions">
+        <button class="btn primary" id="calcBtn" type="button">คำนวณ Q-point</button>
+        <button class="btn" id="resetBtn" type="button">รีเซ็ตค่าตัวอย่าง</button>
+        <label class="toggle"><input type="checkbox" id="autoCalc" checked> คำนวณอัตโนมัติเมื่อเปลี่ยนค่า</label>
+      </div>
+
+      <details class="assumptions">
+        <summary>สมมติฐาน/นิยามที่ใช้</summary>
+        <ul>
+          <li>N-channel DC analysis, สนใจจุดทำงาน (Q-point) ในช่วงที่แบบจำลองใช้ได้</li>
+          <li>JFET/d-MOSFET ใช้ Shockley: <code>ID = IDSS(1 - VGS/VP)^2</code>, โดย <code>VP = VGS(off) &lt; 0</code></li>
+          <li>e-MOSFET ใช้ square-law: <code>ID = K(VGS - VT)^2</code> เมื่อ <code>VGS &gt; VT</code>, มิฉะนั้น Cutoff</li>
+          <li>Gate current โดยประมาณเป็นศูนย์ (<code>IG ≈ 0</code>) สำหรับการหา DC bias</li>
+          <li>หน่วยสัมพันธ์กันโดยตรง: mA × kΩ = V</li>
+          <li>ตรวจ Saturation (ideal): JFET/d-MOSFET <code>VDS &gt;= VGS - VP</code>, e-MOSFET <code>VDS &gt;= VGS - VT</code></li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="panel circuit-panel">
+      <div class="panel-head">
+        <p class="kicker">02 / CIRCUIT</p>
+        <h2>วงจรไบอัสและความสัมพันธ์</h2>
+      </div>
+      <div class="circuit-wrap">
+        <svg id="circuitSvg" viewBox="0 0 620 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Bias circuit diagram"></svg>
+      </div>
+      <div class="equation-box">
+        <h3>สมการที่ใช้ (ตามกรณีที่เลือก)</h3>
+        <div id="equationText" class="eqn"></div>
+      </div>
+    </section>
+
+    <section class="panel results-panel">
+      <div class="panel-head">
+        <p class="kicker">03 / Q-POINT RESULT</p>
+        <h2>ผลการคำนวณจุดทำงาน DC</h2>
+      </div>
+      <div id="statusBanner" class="status-banner">พร้อมคำนวณ</div>
+      <div class="results-grid">
+        <div class="metric main"><span class="label">I<sub>DQ</sub></span><span class="value" id="out_IDQ">-</span><span class="unit">mA</span></div>
+        <div class="metric main"><span class="label">V<sub>GSQ</sub></span><span class="value" id="out_VGSQ">-</span><span class="unit">V</span></div>
+        <div class="metric main"><span class="label">V<sub>DSQ</sub></span><span class="value" id="out_VDSQ">-</span><span class="unit">V</span></div>
+        <div class="metric"><span class="label">V<sub>G</sub></span><span class="value" id="out_VG">-</span><span class="unit">V</span></div>
+        <div class="metric"><span class="label">V<sub>S</sub></span><span class="value" id="out_VS">-</span><span class="unit">V</span></div>
+        <div class="metric"><span class="label">V<sub>D</sub></span><span class="value" id="out_VD">-</span><span class="unit">V</span></div>
+      </div>
+      <div class="result-meta">
+        <div><span class="meta-k">Device</span><span id="out_device">-</span></div>
+        <div><span class="meta-k">Bias method</span><span id="out_bias">-</span></div>
+        <div><span class="meta-k">Operating status</span><span id="out_region">-</span></div>
+        <div><span class="meta-k">Model note</span><span id="out_note">-</span></div>
+      </div>
+      <details class="steps" open>
+        <summary>ขั้นตอน/การแทนค่าที่ใช้</summary>
+        <pre id="stepsText" class="steps-pre">-</pre>
+      </details>
+    </section>
+
+    <section class="panel graph-panel">
+      <div class="panel-head">
+        <p class="kicker">04 / GRAPHS</p>
+        <h2>กราฟทางวิศวกรรม</h2>
+      </div>
+      <div class="graphs">
+        <figure class="graph-card">
+          <div class="graph-title">A · Transfer Characteristic + Bias Line (หา I<sub>DQ</sub>, V<sub>GSQ</sub>)</div>
+          <div class="graph-wrap"><svg id="transferSvg" viewBox="0 0 560 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Transfer curve and bias line graph"></svg></div>
+          <figcaption id="transferCaption">แกน: V<sub>GS</sub> (V) แนวนอน, I<sub>D</sub> (mA) แนวตั้ง</figcaption>
+        </figure>
+        <figure class="graph-card">
+          <div class="graph-title">B · DC Drain Load Line + Q (หา V<sub>DSQ</sub>, I<sub>DQ</sub>)</div>
+          <div class="graph-wrap"><svg id="loadlineSvg" viewBox="0 0 560 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DC drain load line graph"></svg></div>
+          <figcaption id="loadlineCaption">แกน: V<sub>DS</sub> (V) แนวนอน, I<sub>D</sub> (mA) แนวตั้ง</figcaption>
+        </figure>
+      </div>
+      <p class="muted graph-note"><strong>หมายเหตุ:</strong> กราฟ A ใช้จุดตัดของ Device Transfer กับ Bias Relation เพื่อหา Q บนแกน <code>VGS-ID</code> ส่วนกราฟ B ใช้ DC Load Line บนแกน <code>VDS-ID</code> เพื่อแสดงตำแหน่ง Q บนวงจรเอาต์พุต (คนละแกนกัน ไม่ได้นำ Shockley ไปตัดกับ Load Line บนแกน VDS โดยตรง)</p>
+    </section>
+
+    <section class="panel full">
+      <div class="panel-head">
+        <p class="kicker">05 / COVERAGE & QUICK CASES</p>
+        <h2>กรณีอ้างอิง EE01–EE09</h2>
+      </div>
+      <p class="muted">กดโหลดค่าเพื่อทดสอบกรณีอ้างอิงตามใบงาน (สามารถปรับค่าแล้วคำนวณใหม่ได้ทันที)</p>
+      <div class="case-grid" id="caseGrid"></div>
+    </section>
+  </main>
+
+  <footer class="wrap footer">
+    <p>Lab 06 FET Bias &amp; Q-Point Analyzer · ต่อยอดจาก Lab 05 · ใช้เพื่อการศึกษาเชิงวิศวกรรมอิเล็กทรอนิกส์ (ideal DC model) · ผลลัพธ์ควรตรวจร่วมกับสมมติฐานและ Operating Region เสมอ</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
