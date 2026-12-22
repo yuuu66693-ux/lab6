@@ -898,18 +898,25 @@
     if (d === 'jfet' || d === 'dmos') {
       const vp = inp.VP;
       xMin = Math.min(vp - 1, -5);
-      xMax = (d === 'dmos') ? Math.max(Math.abs(vp) + 1, (isNum(VGSQ)?VGSQ:0)+1.5, (isNum(inp.VG)?inp.VG:0)+1.5, 2) : Math.max(1, (isNum(VGSQ)?VGSQ:0)+0.5);
-      if (b === 'fixed' && isNum(inp.VG)) { xMin = Math.min(xMin, inp.VG - 1); xMax = Math.max(xMax, inp.VG + 1); }
-      const idAtXmax = deviceId(d, xMax, inp);
-      const idAt0 = deviceId(d, 0, inp);
-      yMax = Math.max(inp.IDSS * 1.3, idAtXmax * 1.1, idAt0*1.2, (isNum(IDQ)?IDQ:0)*1.4, 5);
+      if (d === 'dmos') {
+        // d-MOSFET ทำงานได้ทั้ง VGS ลบ/ศูนย์/บวก
+        xMax = Math.max(1, (isNum(VGSQ) ? VGSQ : 0) + 2);
+        if (b === 'fixed' && isNum(inp.VG)) xMax = Math.max(xMax, inp.VG + 1);
+        const idAtXmax = deviceId(d, xMax, inp);
+        const idAt0 = deviceId(d, 0, inp);
+        yMax = Math.max(idAtXmax * 1.1, idAt0 * 1.25, (isNum(IDQ) ? IDQ : 0) * 1.5, 5);
+      } else {
+        // JFET N-channel: Shockley model ใช้ได้ถึง VGS = 0 (ไม่วาดต่อทางบวก)
+        xMax = 0.5;
+        yMax = Math.max(inp.IDSS * 1.25, (isNum(IDQ) ? IDQ : 0) * 1.5, 5);
+      }
+      if (b === 'fixed' && isNum(inp.VG)) xMin = Math.min(xMin, inp.VG - 1);
     } else {
       const vt = inp.VT;
       xMin = Math.min(0, vt - 2);
-      const vgCandidate = (b==='fixed') ? inp.VG : (b==='divider' ? (inp.VDD*inp.R2/(inp.R1+inp.R2)) : inp.VDD);
-      xMax = Math.max(vt + 5, (isNum(VGSQ)?VGSQ:vt)+2, vgCandidate+1, 6);
+      xMax = Math.max(vt + 2.5, (isNum(VGSQ) ? VGSQ : vt) + 2, 5);
       const idAtXmax = deviceId(d, xMax, inp);
-      yMax = Math.max(idAtXmax * 1.1, (isNum(IDQ)?IDQ:0)*1.4, 5);
+      yMax = Math.max(idAtXmax * 1.1, (isNum(IDQ) ? IDQ : 0) * 1.5, 5);
     }
     if (!isFinite(yMax) || yMax <= 0) yMax = 10;
     const yMin = 0;
@@ -926,7 +933,12 @@
     const pts = [];
     const n = 400;
     for (let i=0;i<=n;i++) {
-      const x = xMin + (xMax-xMin)*i/n;
+      let x = xMin + (xMax-xMin)*i/n;
+      if (d === 'jfet' && x > 0) {
+        // JFET: หยุดเส้นอุปกรณ์ที่ VGS = 0 (นอกช่วงแบบจำลอง)
+        pts.push({ x: 0, y: deviceId(d, 0, inp) });
+        break;
+      }
       let y = deviceId(d, x, inp);
       if (!isFinite(y)) y = 0;
       if (y < -0.5) y = -0.5;
