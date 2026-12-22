@@ -754,17 +754,15 @@
     } else if (b === 'feedback') {
       // RG from drain node to gate node
       const drainNodeX = xD;
-      const drainNodeY = yD - 20;
       // vertical up at gate side then across to drain
       s += line(gateLeft, gateY, gateLeft, yTop+35);
       s += line(gateLeft, yTop+35, drainNodeX, yTop+35);
       s += dot(drainNodeX, yTop+35);
       // RG label in middle
-      s += drawResistorH(gateLeft+30, drainNodeX-30, yTop+35, 'RG', fmt(inp.RG,1)+'kΩ');
-      // hide the plain line under resistor by drawing resistor (drawResistorH draws box)
-      // actually drawResistorH overlays; simpler to just label
+      s += drawResistorH(gateLeft+30, drainNodeX-30, yTop+35, 'RG', fmt(inp.RG,0)+'kΩ');
       s += dot(gateLeft, gateY);
-      s += txt(gateLeft+10, yTop+28, 'I_G≈0 ⇒ V_G≈V_D', {s:10,f:'#7a3f1a'});
+      // คำอธิบายหลักการ Feedback (วางบริเวณว่างด้านขวาล่าง ไม่ทับป้าย RG/RD)
+      s += txt(440, 300, 'Feedback: I_G≈0 ⇒ V_G≈V_D', {s:11,f:'#7a3f1a'});
     }
 
     // Node voltage annotations
